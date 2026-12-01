@@ -8,6 +8,7 @@
 //   /r:"%MG%\UnityEngine.PhysicsModule.dll" /r:"%MG%\UnityEngine.AudioModule.dll" ^
 //   /r:"%MG%\UnityEngine.AnimationModule.dll" /r:"%MG%\Unity.Netcode.Runtime.dll" GhostPush.cs GhostPushUI.cs
 
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GhostPush
@@ -69,10 +70,44 @@ namespace GhostPush
         private GUIStyle uiCloseStyle;
         private GUIStyle uiScrollbarStyle;
 
+        // ===== 开关切换动画（v0.20）=====
+        // 圆点位置和颜色共用一个 0..1 的进度值；每帧只在第一次 Repaint 推进一次，
+        // 否则 OnGUI 一帧多次调用会让动画速度翻倍。
+        private readonly Dictionary<string, float> switchProgress = new Dictionary<string, float>();
+        private int lastSwitchRepaintFrame = -1;
+        private bool advanceSwitchAnimation;
+        private bool syncSwitchAnimation;
+        private float switchAnimationStep;
+
+        private float GetSwitchProgress(string key, bool enabled)
+        {
+            float target = enabled ? 1f : 0f;
+            float progress;
+            if (!switchProgress.TryGetValue(key, out progress) || syncSwitchAnimation)
+                progress = target;                       // 首次出现 / 面板重新打开：直接对齐真实状态，不滑动
+            else if (advanceSwitchAnimation)
+                progress = Mathf.MoveTowards(progress, target, switchAnimationStep);
+
+            switchProgress[key] = progress;
+            return Mathf.SmoothStep(0f, 1f, progress);
+        }
+
         private void DrawNewHack()
         {
             if (uiWindowFunction == null)
                 InitializeGhostPushUi();
+
+            // 每帧只在第一次 Repaint 推进一步；帧号不连续（面板刚重新打开）就直接对齐
+            int frame = Time.frameCount;
+            advanceSwitchAnimation = Event.current.type == EventType.Repaint
+                && frame != lastSwitchRepaintFrame;
+            syncSwitchAnimation = false;
+            if (advanceSwitchAnimation)
+            {
+                syncSwitchAnimation = frame != lastSwitchRepaintFrame + 1;
+                lastSwitchRepaintFrame = frame;
+                switchAnimationStep = Time.unscaledDeltaTime * 8f;   // 8 ≈ 125ms 走完
+            }
 
             uiWindow.height = Mathf.Min(UiHeight, Screen.height);
             Vector2 previousPosition = uiWindow.position;
@@ -336,10 +371,18 @@ namespace GhostPush
         private bool DrawUiToggleContent(Rect rect, string label, bool enabled)
         {
             GUI.Label(new Rect(rect.x + 12, rect.y, rect.width - 72, rect.height), label, uiTextStyle);
-            float x = rect.xMax - 52;
-            float y = rect.y + (rect.height - 22) * 0.5f;
-            DrawUiTexture(new Rect(x, y, 40, 22), uiTrackTexture, enabled ? UiTrackOn : UiTrackOff);
-            DrawUiTexture(new Rect(x + (enabled ? 20 : 2), y + 2, 18, 18), uiKnobTexture, enabled ? UiAccent : UiKnobOff);
+
+            if (Event.current.type == EventType.Repaint)
+            {
+                float x = rect.xMax - 52;
+                float y = rect.y + (rect.height - 22) * 0.5f;
+                float t = GetSwitchProgress(label, enabled);
+                float knobX = x + Mathf.Lerp(2f, 20f, t);
+
+                DrawUiTexture(new Rect(x, y, 40, 22), uiTrackTexture, Color.Lerp(UiTrackOff, UiTrackOn, t));
+                DrawUiTexture(new Rect(knobX, y + 2, 18, 18), uiKnobTexture, Color.Lerp(UiKnobOff, UiAccent, t));
+            }
+
             return GUI.Button(rect, GUIContent.none, GUIStyle.none);
         }
 
