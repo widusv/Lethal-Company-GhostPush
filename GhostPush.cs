@@ -1,4 +1,4 @@
-// GhostPush.dll  v0.18beta  （清理版：删掉所有未被调用的方法/字段）
+// GhostPush.dll  v0.19beta  （清理版：删掉所有未被调用的方法/字段）
 // 版本规则：每次改动 +0.1（0.6 / 0.7 / …），到 1.0 时去掉 beta 后缀
 // 注入契约：命名空间 GhostPush / 类 Loader / 方法 Init
 //
@@ -925,13 +925,13 @@ namespace GhostPush
                 GameObject go = new GameObject("GhostPush_Host");
                 UnityEngine.Object.DontDestroyOnLoad(go);
                 go.AddComponent<GhostPushBehaviour>();
-                Debug.Log("[GhostPush] v0.18beta 已加载");
+                Debug.Log("[GhostPush] v0.19beta 已加载");
             }
             catch (Exception e) { Debug.LogError("[GhostPush] 初始化失败: " + e); }
         }
     }
 
-    public class GhostPushBehaviour : MonoBehaviour
+    public partial class GhostPushBehaviour : MonoBehaviour
     {
         private const BindingFlags BF = BindingFlags.Public | BindingFlags.NonPublic
                                         | BindingFlags.Instance | BindingFlags.Static;
@@ -1096,6 +1096,7 @@ namespace GhostPush
         private bool aiChase = false;          // 锁定期间把整只怪交给 AI 自己跑（会自己走过去踹人）
         private float tpFreezeUntil = 0f;      // 传送后短暂冻结移动写入，免得被下一帧的运动学覆盖回去
         private bool showHack = false;         // F1 作弊面板
+        private bool useNewUI = true;          // v0.19：新 Canvas 风格面板（GhostPushUI.cs），false 回到旧 IMGUI
         private bool showKeyHelp = false;      // F2：展开/收起底部键位表
         private bool panelLookLocked = false;  // F1/F4 面板打开时冻结视角（每帧对齐，不会漏解锁）
         // ===== 隐形（v9.16：不搬身体，只伪造上报坐标）=====
@@ -3160,6 +3161,24 @@ namespace GhostPush
 
         // 刷怪：照 LethalMenu 的 SpawnEnemy —— RoundManager.SpawnEnemyGameObject(pos, yRot, num, type)。
         // 它没有 [ServerRpc]，只有房主调用才会真正联网生成；客机只在本机冒一个不联网的空壳。
+        // v0.19：从面板内联代码抽出来，供新 UI 调用（GhostPushUI.cs 需要）
+        private void TeleportBodyToTarget()
+        {
+            try
+            {
+                PlayerControllerB lp = LocalPlayer();
+                if (lp == null || target == null) return;
+                lp.transform.position = target.transform.position;
+                bodyAnchor = lp.transform.position;
+                bodyAnchorRot = lp.transform.rotation;
+                hasAnchorRot = true;
+                anchorSet = true;
+                status = "本体已传送到怪身边";
+                Debug.Log("[GhostPush] " + status);
+            }
+            catch (Exception) { }
+        }
+
         private void SpawnNutcracker()
         {
             try
@@ -3422,22 +3441,7 @@ namespace GhostPush
                     TeleportEnemyToMe();
 
                 if (GUILayout.Button("把本体传送到怪的位置"))
-                {
-                    try
-                    {
-                        PlayerControllerB lp = LocalPlayer();
-                        if (lp != null && target != null)
-                        {
-                            lp.transform.position = target.transform.position;
-                            bodyAnchor = lp.transform.position;
-                            bodyAnchorRot = lp.transform.rotation;
-                            hasAnchorRot = true;
-                            anchorSet = true;
-                            status = "本体已传送到怪身边";
-                        }
-                    }
-                    catch (Exception) { }
-                }
+                    TeleportBodyToTarget();
 
                 // ===== 假卡 FakeLag =====
                 GUILayout.Space(8f);
@@ -4374,7 +4378,7 @@ namespace GhostPush
             try
             {
                 string path = Application.dataPath + "/../BepInEx/GhostPush_state.txt";
-                string t = "v0.18beta t=" + F2(Time.time) + "\n";
+                string t = "v0.19beta t=" + F2(Time.time) + "\n";
 
                 if (!attached || target == null)
                 {
@@ -6654,7 +6658,7 @@ namespace GhostPush
                 EnsureSkin();
                 if (cjkSkin != null) GUI.skin = cjkSkin;
 
-                string line1 = "[GhostPush v0.18beta] " + (attached ? "已附身  " : "待机  ") + status
+                string line1 = "[GhostPush v0.19beta] " + (attached ? "已附身  " : "待机  ") + status
                                + (attached ? ("  ［" + moveProfileName + " " + speed.ToString("0.#") + "速"
                                               + (freeMode ? " 自由" : "")
                                               + (allowJump ? "" : " 禁跳")
@@ -6688,7 +6692,8 @@ namespace GhostPush
                 if (showHack)
                 {
                     ApplyCursorState();
-                    hackRect = GUILayout.Window(0x9A33, hackRect, DrawHack, "作弊面板（F1）");
+                    if (useNewUI) DrawNewHack();                                    // 新 UI（GhostPushUI.cs）
+                    else hackRect = GUILayout.Window(0x9A33, hackRect, DrawHack, "作弊面板（F1）");
                 }
             }
             catch (Exception) { }

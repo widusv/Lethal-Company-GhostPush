@@ -38,7 +38,7 @@ call :addref "%MG%\netstandard.dll"
 if exist "%OUT%" del /q "%OUT%" >nul 2>&1
 
 echo [1/2] compiling ...
-"%CSC%" /nologo /target:library /codepage:65001 /optimize+ /nowarn:1701,1702 /out:"%OUT%" %R% "%HERE%GhostPush.cs" > "%LOG%" 2>&1
+"%CSC%" /nologo /target:library /codepage:65001 /optimize+ /nowarn:1701,1702 /out:"%OUT%" %R% "%HERE%GhostPush.cs" "%HERE%GhostPushUI.cs" > "%LOG%" 2>&1
 if not exist "%OUT%" goto BUILDFAIL
 echo       OK
 
