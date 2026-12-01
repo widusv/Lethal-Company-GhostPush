@@ -1,6 +1,6 @@
 // 编译时将 GhostPushEntrance.cs 与 GhostPush.cs、GhostPushUI.cs 一起交给现有 C# 5 编译器。
-// 宿主依赖：attached、target、LocalPlayer()、Get()、Set()、TryCall()、PatchPrefix()、PatchOne()、hPatch、patchOk。
-// 通过宿主已加载的 Harmony 接入 LateUpdate()、PushEnemy() 和 OnDisable()。
+// 宿主依赖：attached、target、LocalPlayer()、TryCall()、PatchPrefix()、PatchOne()、hPatch、patchOk。
+// FixedUpdate() 处理门交互，Harmony 接入 LateUpdate()、PushEnemy()、OnDisable() 和原版传送。
 // 使用 aiChase、freezeWrite、tpFreezeUntil 判断位移控制状态，并复用 virtualPos、lastPos、
 // shadowGO、moveVel、vy、grounded、stuckT、fallT、safeSet、lastSafePos、lastPushedValid、
 // followPlayer 和 bodyAnchor 同步门前位置及原版传送后的位移基准。
@@ -19,8 +19,8 @@ namespace GhostPush
         private const float MaskedEntranceHeight = 1.75f;
         private const float MaskedEntranceDelay = 2.5f;
         private const float MaskedEntranceClearance = 0.08f;
-        private const float MaskedFireExitSnapRadius = 1.75f;
-        private const float MaskedFireExitLandingTolerance = 0.25f;
+        private const float MaskedEntranceSnapRadius = 5f; // TeleportMaskedEnemy 使用的 NavMesh 搜索半径。
+        private const float MaskedEntranceLandingTolerance = 0.25f;
         private const BindingFlags MaskedEntranceMethods = BindingFlags.Instance | BindingFlags.NonPublic;
 
         private static GhostPushBehaviour maskedEntranceHost;
@@ -32,12 +32,7 @@ namespace GhostPush
         private float nextMaskedEntranceScan;
         private EntranceTeleport pendingMaskedEntrance;
         private EntranceTeleport readyMaskedEntrance;
-        private bool maskedEntranceJustArrived;
-        private MaskedPlayerEnemy maskedFireTeleport;
-        private EntranceTeleport openingMaskedDoor;
-        private float openingMaskedDoorLastUse;
-        private EntranceTeleport maskedEntranceAudioDoor;
-        private float maskedEntranceAudioLastUse;
+        private MaskedPlayerEnemy maskedDoorTeleport;
         private float maskedGateReadyAt;
         private int maskedEntranceSide;
         private PlayerControllerB maskedEntranceFollowBody;
@@ -48,17 +43,31 @@ namespace GhostPush
             try
             {
                 MaskedPlayerEnemy masked = target as MaskedPlayerEnemy;
-                if (!attached || masked == null || hPatch == null)
+                if (attached && masked != null && hPatch != null && !maskedEntranceHooksAttempted)
+                    InstallMaskedEntranceHooks();
+                if (!maskedEntranceHooksReady)
+                    return;
+                if (attached && masked != null)
+                    maskedEntranceHost = this;
+                if (maskedEntranceHost != this)
                     return;
 
-                if (!maskedEntranceHooksAttempted)
-                    InstallMaskedEntranceHooks();
-                if (maskedEntranceHooksReady)
-                    maskedEntranceHost = this;
+                if (!DrivesMaskedEntrance(masked) || Time.time < tpFreezeUntil)
+                {
+                    if (pendingMaskedEntrance != null)
+                    {
+                        Debug.Log("[GhostPush] 伪人门准备取消，ID " + pendingMaskedEntrance.entranceId
+                            + "，控制状态已变化");
+                    }
+                    ResetMaskedEntrance();
+                    return;
+                }
+
+                TickMaskedEntrance(masked, virtualPos);
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[GhostPush] 伪人门交互初始化失败：" + error.Message);
+                HandleMaskedEntranceError(error);
             }
         }
 
@@ -102,23 +111,16 @@ namespace GhostPush
                 return;
             try
             {
-                MaskedPlayerEnemy masked = __instance.target as MaskedPlayerEnemy;
                 __instance.maskedEntranceFollowBody = null;
-                if (!__instance.DrivesMaskedEntrance(masked) || Time.time < __instance.tpFreezeUntil)
-                {
-                    __instance.ResetMaskedEntrance();
+                if (__instance.pendingMaskedEntrance == null || !__instance.followPlayer
+                    || !__instance.DrivesMaskedEntrance(__instance.entranceMasked))
                     return;
-                }
 
-                __instance.TickMaskedEntrance(masked, masked.transform.position, false);
-                if (__instance.pendingMaskedEntrance != null && __instance.followPlayer)
+                PlayerControllerB body = __instance.LocalPlayer();
+                if (body != null && !body.isPlayerDead)
                 {
-                    PlayerControllerB body = __instance.LocalPlayer();
-                    if (body != null && !body.isPlayerDead)
-                    {
-                        __instance.maskedEntranceFollowBody = body;
-                        __instance.maskedEntranceBodyStart = body.transform.position;
-                    }
+                    __instance.maskedEntranceFollowBody = body;
+                    __instance.maskedEntranceBodyStart = body.transform.position;
                 }
             }
             catch (Exception error) { __instance.HandleMaskedEntranceError(error); }
@@ -132,8 +134,6 @@ namespace GhostPush
             {
                 if (__instance.DrivesMaskedEntrance(__instance.entranceMasked))
                     __instance.ClampMaskedEntrancePosition(ref pos);
-                else
-                    __instance.ResetMaskedEntrance();
             }
             catch (Exception error) { __instance.HandleMaskedEntranceError(error); }
         }
@@ -157,17 +157,16 @@ namespace GhostPush
                 if (!host.DrivesMaskedEntrance(__instance))
                     return true;
 
-                // 仅放行本次由消防门发起的同步传送。
-                if (host.maskedFireTeleport == __instance)
+                // 放行计时结束后由模组发起的这一次同步传送。
+                if (host.maskedDoorTeleport == __instance)
                 {
-                    host.maskedFireTeleport = null;
+                    host.maskedDoorTeleport = null;
                     return true;
                 }
 
-                // 原版仍自行决定何时走主门，等待期间只拦本地正在控制的这一只。
-                host.TickMaskedEntrance(__instance, __instance.transform.position, true);
-                return host.pendingMaskedEntrance == null
-                    && (host.readyMaskedEntrance == null || host.readyMaskedEntrance.entranceId == 0);
+                // 原版可能在下一次 FixedUpdate 之前到门口。这里只拦截，计时由 FixedUpdate 负责。
+                return host.pendingMaskedEntrance == null && host.readyMaskedEntrance == null
+                    && host.FindMaskedEntrance(__instance, host.virtualPos) == null;
             }
             catch (Exception error)
             {
@@ -186,64 +185,60 @@ namespace GhostPush
                 if (!host.DrivesMaskedEntrance(__instance))
                     return;
 
-                // 原生传送已经定位并同步。位移控制下一帧从落点继续，避免写回旧门口。
+                // 原版传送设好了本地位置。位移控制从这个位置继续，避免写回旧门口。
                 Vector3 arrival = __instance.transform.position;
-                host.virtualPos = arrival;
-                host.lastPos = arrival;
-                host.lastSafePos = arrival;
-                host.safeSet = true;
-                host.lastPushedValid = false;
-                host.moveVel = Vector3.zero;
-                host.vy = 0f;
-                host.fallT = 0f;
-                host.stuckT = 0f;
-                if (host.shadowGO != null)
-                    host.shadowGO.transform.position = arrival;
+                host.RebaseMaskedEntrancePosition(arrival);
 
-                host.CloseMaskedEntrance(false);
+                host.pendingMaskedEntrance = null;
                 host.entranceMasked = __instance;
                 host.readyMaskedEntrance = host.FindMaskedEntrance(__instance, arrival);
-                host.maskedEntranceJustArrived = host.readyMaskedEntrance != null;
             }
             catch (Exception error) { host.HandleMaskedEntranceError(error); }
         }
 
-        private void TickMaskedEntrance(MaskedPlayerEnemy masked, Vector3 position, bool originalTeleportRequested)
+        private void RebaseMaskedEntrancePosition(Vector3 position)
+        {
+            virtualPos = position;
+            lastPos = position;
+            lastSafePos = position;
+            safeSet = true;
+            lastPushedValid = false;
+            moveVel = Vector3.zero;
+            vy = 0f;
+            fallT = 0f;
+            stuckT = 0f;
+            if (shadowGO != null)
+                shadowGO.transform.position = position;
+        }
+
+        private void TickMaskedEntrance(MaskedPlayerEnemy masked, Vector3 position)
         {
             if (entranceMasked != masked)
             {
                 ResetMaskedEntrance();
                 entranceMasked = masked;
             }
+            float distanceSquared;
+            if (readyMaskedEntrance != null && IsNearMaskedEntrance(readyMaskedEntrance, masked, position, out distanceSquared))
+                return;
+            readyMaskedEntrance = null;
+
             EntranceTeleport door = FindMaskedEntrance(masked, position);
             if (pendingMaskedEntrance != null)
             {
-                if (pendingMaskedEntrance != door)
-                    CloseMaskedEntrance(false);
-                else
+                if (pendingMaskedEntrance == door)
                 {
-                    // 消防门从 LateUpdate 发起，避免在原版主门传送的前置钩子里嵌套传送。
-                    if (Time.time >= maskedGateReadyAt && (door.entranceId == 0 || !originalTeleportRequested))
+                    if (Time.time >= maskedGateReadyAt)
                     {
+                        pendingMaskedEntrance = null;
                         readyMaskedEntrance = door;
-                        CloseMaskedEntrance(true);
-                        if (door.entranceId != 0)
-                            TeleportThroughMaskedDoor(masked, door);
+                        TeleportThroughMaskedDoor(masked, door);
                     }
                     return;
                 }
-            }
-
-            if (readyMaskedEntrance != null)
-            {
-                float distanceSquared;
-                if (readyMaskedEntrance.entranceId == 0
-                    ? IsNearMaskedEntrance(readyMaskedEntrance, masked, position, out distanceSquared)
-                        && (!maskedEntranceJustArrived || !originalTeleportRequested)
-                    : readyMaskedEntrance == door)
-                    return;
-                readyMaskedEntrance = null;
-                maskedEntranceJustArrived = false;
+                Debug.Log("[GhostPush] 伪人门准备取消，ID " + pendingMaskedEntrance.entranceId
+                    + (door == null ? "，已离开门的触发范围" : "，改用更近的门 ID " + door.entranceId));
+                pendingMaskedEntrance = null;
             }
 
             if (door == null)
@@ -255,7 +250,8 @@ namespace GhostPush
             maskedEntranceSide = Vector3.Dot(position - door.entrancePoint.position, normal) >= 0f ? 1 : -1;
             pendingMaskedEntrance = door;
             maskedGateReadyAt = Time.time + MaskedEntranceDelay;
-            OpenMaskedEntrance(door);
+            Debug.Log("[GhostPush] 伪人门开始准备，ID " + door.entranceId
+                + (masked.isOutside ? "，室外到室内" : "，室内到室外"));
         }
 
         private EntranceTeleport FindMaskedEntrance(MaskedPlayerEnemy masked, Vector3 position)
@@ -298,7 +294,7 @@ namespace GhostPush
             return distanceSquared <= MaskedEntranceRadius * MaskedEntranceRadius;
         }
 
-        // 由 Pre_MaskedEntranceFrame 的异常处理保护。
+        // 由 FixedUpdate 的异常处理保护。
         private void TeleportThroughMaskedDoor(MaskedPlayerEnemy masked, EntranceTeleport door)
         {
             if (!DrivesMaskedEntrance(masked))
@@ -313,15 +309,25 @@ namespace GhostPush
             if (otherSide == null || !otherSide.isActiveAndEnabled || otherSide.entrancePoint == null
                 || otherSide.entranceId != door.entranceId || otherSide.isEntranceToBuilding == door.isEntranceToBuilding)
             {
-                Debug.LogWarning("[GhostPush] 消防门没有可用的配对门，ID " + door.entranceId);
+                Debug.LogWarning("[GhostPush] 伪人门交互没有可用的配对门，ID " + door.entranceId);
+                PlayMaskedDoorCreak(door);
                 return;
             }
 
-            NavMeshHit destination;
-            if (RoundManager.Instance == null || !NavMesh.SamplePosition(otherSide.entrancePoint.position,
-                out destination, MaskedFireExitSnapRadius, NavMesh.AllAreas))
+            RoundManager round = RoundManager.Instance;
+            if (round == null)
             {
-                Debug.LogWarning("[GhostPush] 消防门另一侧没有可用的 NavMesh 落点，ID " + door.entranceId);
+                Debug.LogWarning("[GhostPush] 伪人门传送时场景尚未就绪，ID " + door.entranceId);
+                return;
+            }
+            Vector3 destination = otherSide.entrancePoint.position;
+            Vector3 expectedArrival = round.GetNavMeshPosition(destination, new NavMeshHit(),
+                MaskedEntranceSnapRadius, NavMesh.AllAreas);
+            if (!round.GotNavMeshPositionResult)
+            {
+                Debug.LogWarning("[GhostPush] 伪人门另一侧没有找到 NavMesh 落点，ID " + door.entranceId
+                    + "，门坐标 " + destination);
+                PlayMaskedDoorCreak(door);
                 return;
             }
 
@@ -330,19 +336,24 @@ namespace GhostPush
             bool wasOutside = masked.isOutside;
             // 通向设施内的门物件位于室外。用落点侧门的标记描述传送后的室内外状态。
             bool outsideAfter = otherSide.isEntranceToBuilding;
-            string error = SyncMaskedFireTeleport(masked, destination.position, outsideAfter);
+            string error = SyncMaskedDoorTeleport(masked, destination, outsideAfter);
             Vector3 arrival = masked.transform.position;
+            float landingErrorSquared = (arrival - expectedArrival).sqrMagnitude;
             if (error == null && masked.isOutside == outsideAfter
-                && (arrival - destination.position).sqrMagnitude <= MaskedFireExitLandingTolerance * MaskedFireExitLandingTolerance)
+                && landingErrorSquared <= MaskedEntranceLandingTolerance * MaskedEntranceLandingTolerance)
             {
-                // 原版冷却用实时钟。留在落点侧门口时也不要自动折返。
-                Set(masked, "timeAtLastUsingEntrance", Time.realtimeSinceStartup);
+                // 原版已经写入实时钟冷却。这里直接更新位移基准，避免依赖传送后置钩子的执行。
+                RebaseMaskedEntrancePosition(arrival);
                 readyMaskedEntrance = otherSide;
+                PlayMaskedDoorCreak(otherSide);
+                Debug.Log("[GhostPush] 伪人门传送完成，ID " + door.entranceId + "，落点 " + arrival);
                 return;
             }
 
-            Debug.LogWarning("[GhostPush] 伪人消防门传送失败，ID " + door.entranceId + "，"
-                + (error ?? "落点或室内外状态异常"));
+            Debug.LogWarning("[GhostPush] 伪人门传送失败，ID " + door.entranceId + "，"
+                + (error ?? "落点或室内外状态异常") + "，isOutside 实际 " + masked.isOutside
+                + "，预期 " + outsideAfter + "，落点偏差 " + Mathf.Sqrt(landingErrorSquared).ToString("0.00") + " 米"
+                + "，出发 " + departure + "，预期落点 " + expectedArrival + "，实际落点 " + arrival);
             if (!DrivesMaskedEntrance(masked))
             {
                 ResetMaskedEntrance();
@@ -350,19 +361,33 @@ namespace GhostPush
             }
             if (arrival != departure || masked.isOutside != wasOutside)
             {
-                string rollbackError = SyncMaskedFireTeleport(masked, fallback, wasOutside);
-                if (rollbackError != null)
-                    Debug.LogWarning("[GhostPush] 伪人消防门回退失败：" + rollbackError);
+                string rollbackError = SyncMaskedDoorTeleport(masked, fallback, wasOutside);
+                if (rollbackError == null && masked.isOutside == wasOutside)
+                    RebaseMaskedEntrancePosition(masked.transform.position);
+                else
+                    Debug.LogWarning("[GhostPush] 伪人门传送回退失败：" + (rollbackError ?? "室内外状态未恢复"));
             }
             readyMaskedEntrance = door;
-            maskedEntranceJustArrived = false;
         }
 
-        private string SyncMaskedFireTeleport(MaskedPlayerEnemy masked, Vector3 position, bool outside)
+        private string SyncMaskedDoorTeleport(MaskedPlayerEnemy masked, Vector3 position, bool outside)
         {
-            maskedFireTeleport = masked;
-            try { return TryCall(masked, "TeleportMaskedEnemyAndSync", position, outside); }
-            finally { maskedFireTeleport = null; }
+            // 原版传送会在本机额外播放落点侧主门的音效，消防门传送也会走这段逻辑。
+            EntranceTeleport nativeAudioDoor = RoundManager.FindMainEntranceScript(outside);
+            AudioClip[] originalClips = nativeAudioDoor != null ? nativeAudioDoor.doorAudios : null;
+            try
+            {
+                if (nativeAudioDoor != null)
+                    nativeAudioDoor.doorAudios = null;
+                maskedDoorTeleport = masked;
+                return TryCall(masked, "TeleportMaskedEnemyAndSync", position, outside);
+            }
+            finally
+            {
+                maskedDoorTeleport = null;
+                if (nativeAudioDoor != null)
+                    nativeAudioDoor.doorAudios = originalClips;
+            }
         }
 
         private static Vector3 MaskedEntranceNormal(EntranceTeleport door)
@@ -411,84 +436,25 @@ namespace GhostPush
             stuckT = 0f;
         }
 
-        private void OpenMaskedEntrance(EntranceTeleport door)
+        private static void PlayMaskedDoorCreak(EntranceTeleport door)
         {
-            if (door.entranceId == 0)
-            {
-                if (TryOpenMaskedDoor(door))
-                    return;
-
-                // 主门外侧可能没有 Animator。由成对的内侧门走原版动画入口。
-                if (door.exitScript == null)
-                    door.FindExitPoint();
-                EntranceTeleport otherSide = door.exitScript;
-                if (otherSide != null && otherSide.entranceId == door.entranceId
-                    && otherSide.isEntranceToBuilding != door.isEntranceToBuilding)
-                    TryOpenMaskedDoor(otherSide);
-            }
-
-            // 原版 StartOpeningEntrance 只支持主门，消防门复用本地预备音效。
-
-            // 原版没有可用的开门动画时，至少在伪人所在的门口播放一声预备音效。
-            StartOfRound round = StartOfRound.Instance;
-            if (round == null || door.entrancePointAudio == null || door.entrancePointAudio.isPlaying)
-                return;
-            RoundManager manager = RoundManager.Instance;
-            AudioClip[] clips = !door.isEntranceToBuilding && manager != null && manager.currentDungeonType == 1
-                ? round.creakOpenDoorWooden : round.creakOpenDoorMetal;
-            if (clips != null && clips.Length > 0 && clips[0] != null)
-            {
-                maskedEntranceAudioDoor = door;
-                maskedEntranceAudioLastUse = door.timeAtLastUse;
-                door.entrancePointAudio.PlayOneShot(clips[0]);
-            }
-        }
-
-        private bool TryOpenMaskedDoor(EntranceTeleport door)
-        {
-            if (true.Equals(Get(door, "playingCreakAudio")))
-                return true;
-
-            openingMaskedDoor = door;
-            openingMaskedDoorLastUse = door.timeAtLastUse;
-            door.StartOpeningEntrance();
-            if (true.Equals(Get(door, "playingCreakAudio")))
-                return true;
-
-            openingMaskedDoor = null;
-            return false;
-        }
-
-        private void CloseMaskedEntrance(bool completed)
-        {
-            EntranceTeleport audioDoor = maskedEntranceAudioDoor;
-            EntranceTeleport door = openingMaskedDoor;
-            maskedEntranceAudioDoor = null;
-            openingMaskedDoor = null;
-            pendingMaskedEntrance = null;
-
-            if (!completed && audioDoor != null && audioDoor.timeAtLastUse == maskedEntranceAudioLastUse
-                && audioDoor.entrancePointAudio != null && !true.Equals(Get(audioDoor, "playingCreakAudio")))
-                audioDoor.entrancePointAudio.Stop();
-
-            if (door == null || door.timeAtLastUse != openingMaskedDoorLastUse
-                || !true.Equals(Get(door, "playingCreakAudio")))
+            AudioClip[] clips = door.doorAudios;
+            AudioSource source = door.entrancePointAudio;
+            if (clips == null || clips.Length == 0 || source == null || source.isPlaying)
                 return;
 
-            door.FinishOpeningEntrance(completed);
-            // Finish(false) 只结束本机动画。补一次原版同步，收回其他客户端的准备动画。
-            if (!completed && door.IsSpawned)
-                door.SyncFinishOpeningEntranceRpc();
+            AudioClip clip = clips[UnityEngine.Random.Range(0, clips.Length)];
+            if (clip != null)
+                source.PlayOneShot(clip);
         }
 
         private void ResetMaskedEntrance()
         {
             entranceMasked = null;
             readyMaskedEntrance = null;
-            maskedEntranceJustArrived = false;
+            pendingMaskedEntrance = null;
             maskedEntranceFollowBody = null;
             cachedMaskedEntrances = null;
-            CloseMaskedEntrance(false);
         }
 
         private void HandleMaskedEntranceError(Exception error)

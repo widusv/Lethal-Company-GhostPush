@@ -1,4 +1,4 @@
-// GhostPush.dll  v0.20beta  （清理版：删掉所有未被调用的方法/字段）
+// GhostPush.dll  v0.23beta
 // 版本规则：每次改动 +0.1（0.6 / 0.7 / …），到 1.0 时去掉 beta 后缀
 // 注入契约：命名空间 GhostPush / 类 Loader / 方法 Init
 //
@@ -925,7 +925,7 @@ namespace GhostPush
                 GameObject go = new GameObject("GhostPush_Host");
                 UnityEngine.Object.DontDestroyOnLoad(go);
                 go.AddComponent<GhostPushBehaviour>();
-                Debug.Log("[GhostPush] v0.20beta 已加载");
+                Debug.Log("[GhostPush] v0.23beta 已加载");
             }
             catch (Exception e) { Debug.LogError("[GhostPush] 初始化失败: " + e); }
         }
@@ -1096,6 +1096,8 @@ namespace GhostPush
         private bool aiChase = false;          // 锁定期间把整只怪交给 AI 自己跑（会自己走过去踹人）
         private float tpFreezeUntil = 0f;      // 传送后短暂冻结移动写入，免得被下一帧的运动学覆盖回去
         private bool showHack = false;         // F1 作弊面板
+        private string lastHotkeyName;
+        private float lastHotkeyTime;
         private bool useNewUI = true;          // v0.19：新 Canvas 风格面板（GhostPushUI.cs），false 回到旧 IMGUI
         private bool showKeyHelp = false;      // F2：展开/收起底部键位表
         private bool panelLookLocked = false;  // F1/F4 面板打开时冻结视角（每帧对齐，不会漏解锁）
@@ -1359,6 +1361,16 @@ namespace GhostPush
                 return (bool)piPressed.GetValue(ctrl, null);
             }
             catch (Exception) { return false; }
+        }
+
+        private bool KeyDown(string prop, string hotkeyName)
+        {
+            if (!KeyDown(prop))
+                return false;
+
+            lastHotkeyName = hotkeyName;
+            lastHotkeyTime = Time.unscaledTime;
+            return true;
         }
 
         private static bool Held(string prop)
@@ -1690,14 +1702,14 @@ namespace GhostPush
                     UnloadGhostPush();
                     return;
                 }
-                if (KeyDown("f1Key"))
+                if (KeyDown("f1Key", "F1"))
                 {
                     showHack = !showHack;
                     status = showHack ? "作弊面板 打开（F1 关闭）" : "作弊面板 关闭";
                     ApplyCursorState();
                 }
-                bool pgUp = KeyDown("pageUpKey");
-                bool pgDn = KeyDown("pageDownKey");
+                bool pgUp = KeyDown("pageUpKey", "PgUp");
+                bool pgDn = KeyDown("pageDownKey", "PgDn");
                 if (pgUp || pgDn)
                 {
                     brightLevel = Mathf.Clamp(brightLevel + (pgUp ? 1 : -1), 0, brightLumens.Length - 1);
@@ -1706,7 +1718,7 @@ namespace GhostPush
                 }
                 // v7.68：F2 去雾 / F3 声音跟随 的按键都去掉，固定用默认值
                 // （去雾恒开、声音跟随恒关）。
-                if (KeyDown("f2Key"))
+                if (KeyDown("f2Key", "F2"))
                 {
                     showKeyHelp = !showKeyHelp;
                 }
@@ -1725,31 +1737,31 @@ namespace GhostPush
                         }
                     }
                 }
-                if (KeyDown("f3Key"))
+                if (KeyDown("f3Key", "F3"))
                 {
                     showPicker = !showPicker;
                     status = showPicker ? "选怪窗口 打开" : "选怪窗口 关闭";
                 }
-                if (KeyDown("f5Key")) { if (attached) Detach("手动"); else AttachNearest(); }
-                if (attached && KeyDown("f4Key")) NextTarget();
+                if (KeyDown("f5Key", "F5")) { if (attached) Detach("手动"); else AttachNearest(); }
+                if (KeyDown("f4Key", "F4") && attached) NextTarget();
                 // v7.68：F8 切人称去掉，固定第三人称
-                if (KeyDown("f7Key"))
+                if (KeyDown("f7Key", "F7"))
                 {
                     distIdx = (distIdx + 1) % distSteps.Length;
                     camDist = distSteps[distIdx];
                     status = "视距 " + camDist.ToString("0") + " 米";
                 }
-                if (KeyDown("f8Key"))
+                if (KeyDown("f8Key", "F8"))
                 {
                     freeMode = !freeMode;
                     status = freeMode ? "怪：自由飞 + 穿墙" : "怪：地面模式";
                     if (!freeMode) vy = 0f;
                 }
-                if (KeyDown("f9Key"))
+                if (KeyDown("f9Key", "F9"))
                 {
                     SetGhostCombo(!ghostWanted);
                 }
-                if (KeyDown("f6Key"))
+                if (KeyDown("f6Key", "F6"))
                 {
                     if (lowProfile)
                     {
@@ -1762,8 +1774,8 @@ namespace GhostPush
                         status = "本体跟随 " + (followPlayer ? "开" : "关");
                     }
                 }
-                if (KeyDown("f10Key")) { debugNet = !debugNet; status = "网络诊断 " + (debugNet ? "开" : "关"); }
-                if (KeyDown("f11Key"))
+                if (KeyDown("f10Key", "F10")) { debugNet = !debugNet; status = "网络诊断 " + (debugNet ? "开" : "关"); }
+                if (KeyDown("f11Key", "F11"))
                 {
                     rageMode = !rageMode;
                     rageModeStatic = rageMode;
@@ -1771,18 +1783,18 @@ namespace GhostPush
                     status = "胡桃夹子狂暴（强制残血快瞄）：" + (rageMode ? "开" : "关");
                     Debug.Log("[GhostPush] " + status);
                 }
-                if (KeyDown("f12Key")) { freezeWrite = !freezeWrite; status = "位置写入 " + (freezeWrite ? "已暂停" : "开启"); }
-                if (KeyDown("digit4Key") && attached)
+                if (KeyDown("f12Key", "F12")) { freezeWrite = !freezeWrite; status = "位置写入 " + (freezeWrite ? "已暂停" : "开启"); }
+                if (KeyDown("digit4Key", "4") && attached)
                 {
                     RescueFromVoid();      // 手动脱困：掉进虚空/卡在地板下时按这个
                 }
                 // v9.29：6 键"客机同步"删掉 —— 它其实只改了一句 HUD 文案（位置同步在 PushEnemy 里做），
                 // 属于"按键有显示但没实际作用"的那种，已移除。
-                if (KeyDown("digit7Key"))
+                if (KeyDown("digit7Key", "7"))
                 {
                     StartGrabAll();
                 }
-                if (KeyDown("digit3Key"))
+                if (KeyDown("digit3Key", "3"))
                 {
                     speedIdx = (speedIdx + 1) % speedSteps.Length;
                     speed = speedSteps[speedIdx];
@@ -1792,11 +1804,11 @@ namespace GhostPush
                 // v9.29：7 键"穿墙"删掉 —— 影子 CharacterController 分支根本不用 noclipMove，
                 // 这个键只会在没有任何效果的情况下改文案。穿墙统一用 F8（怪飞）+ LethalMenu（本体）。
 
-                if (KeyDown("digit6Key") && attached)
+                if (KeyDown("digit6Key", "6") && attached)
                 {
                     ForceTakeOwnership();
                 }
-                if (KeyDown("digit5Key"))
+                if (KeyDown("digit5Key", "5"))
                 {
                     lowProfile = !lowProfile;
                     ApplyLowProfile();
@@ -4381,7 +4393,7 @@ namespace GhostPush
             try
             {
                 string path = Application.dataPath + "/../BepInEx/GhostPush_state.txt";
-                string t = "v0.20beta t=" + F2(Time.time) + "\n";
+                string t = "v0.23beta t=" + F2(Time.time) + "\n";
 
                 if (!attached || target == null)
                 {
@@ -6662,7 +6674,7 @@ namespace GhostPush
                 EnsureSkin();
                 if (cjkSkin != null) GUI.skin = cjkSkin;
 
-                string line1 = "[GhostPush v0.20beta] " + (attached ? "已附身  " : "待机  ") + status
+                string line1 = "[GhostPush v0.23beta] " + (attached ? "已附身  " : "待机  ") + status
                                + (attached ? ("  ［" + moveProfileName + " " + speed.ToString("0.#") + "速"
                                               + (freeMode ? " 自由" : "")
                                               + (allowJump ? "" : " 禁跳")
@@ -6691,7 +6703,8 @@ namespace GhostPush
                 if (showPicker)
                 {
                     ApplyCursorState();
-                    pickerRect = GUILayout.Window(0x9A31, pickerRect, DrawPicker, "选怪（F4）");
+                    if (useNewUI) DrawNewPicker();
+                    else pickerRect = GUILayout.Window(UiPickerWindowId, pickerRect, DrawPicker, "选怪（F3）");
                 }
                 if (showHack)
                 {
