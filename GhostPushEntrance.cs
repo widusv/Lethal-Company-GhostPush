@@ -262,9 +262,9 @@ namespace GhostPush
             // 当前原版伪人只通过主门（entranceId 0）调用自己的传送。
             // isOutside == true 表示伪人在设施外（EnemyAI.GetAINodes 用它选 outsideAINodes / allAINodes）
             // 在外面要找"进入建筑"的门（isEntranceToBuilding == true），在里面要找"出建筑"的门（false）
-            // 所以应该是 ==，不是 !=（v0.21 修正：原来写成 != 会导致两个方向都匹配不上，功能永不触发）
+            // 两个标记相等时方向匹配。下面的提前返回排除方向不同的门。
             if (door == null || !door.isActiveAndEnabled || door.entrancePoint == null
-                || door.entranceId != 0 || door.isEntranceToBuilding == masked.isOutside)
+                || door.entranceId != 0 || door.isEntranceToBuilding != masked.isOutside)
                 return false;
 
             Vector3 delta = position - door.entrancePoint.position;
