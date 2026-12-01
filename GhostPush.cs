@@ -1,4 +1,4 @@
-// GhostPush.dll  v0.17beta  （清理版：删掉所有未被调用的方法/字段）
+// GhostPush.dll  v0.18beta  （清理版：删掉所有未被调用的方法/字段）
 // 版本规则：每次改动 +0.1（0.6 / 0.7 / …），到 1.0 时去掉 beta 后缀
 // 注入契约：命名空间 GhostPush / 类 Loader / 方法 Init
 //
@@ -925,7 +925,7 @@ namespace GhostPush
                 GameObject go = new GameObject("GhostPush_Host");
                 UnityEngine.Object.DontDestroyOnLoad(go);
                 go.AddComponent<GhostPushBehaviour>();
-                Debug.Log("[GhostPush] v0.17beta 已加载");
+                Debug.Log("[GhostPush] v0.18beta 已加载");
             }
             catch (Exception e) { Debug.LogError("[GhostPush] 初始化失败: " + e); }
         }
@@ -1454,7 +1454,7 @@ namespace GhostPush
             catch (Exception) { targetAnim = null; animFloatNames = null; }
         }
 
-        private void DriveAnim(float v, bool moving)
+        private void DriveAnim(float v)
         {
             if (targetAnim == null || animFloatNames == null || animFloatNames.Length == 0) return;
             try
@@ -1614,9 +1614,10 @@ namespace GhostPush
         private static bool EnemyDead(EnemyAI e)
         {
             if (e == null) return true;
-            object v = Get(e, "isEnemyDead");
-            if (v is bool) return (bool)v;
-            return false;
+            // v0.18：isEnemyDead 是 EnemyAI 的公开字段，不需要反射；
+            // 而且取不到时按"已死"处理更安全（会触发重新找目标，而不是继续用一只可能已死的怪）。
+            try { return e.isEnemyDead; }
+            catch (Exception) { return true; }
         }
 
         private void Update()
@@ -1694,10 +1695,11 @@ namespace GhostPush
                     status = showHack ? "作弊面板 打开（F1 关闭）" : "作弊面板 关闭";
                     ApplyCursorState();
                 }
-                if (KeyDown("pageUpKey") || KeyDown("pageDownKey"))
+                bool pgUp = KeyDown("pageUpKey");
+                bool pgDn = KeyDown("pageDownKey");
+                if (pgUp || pgDn)
                 {
-                    if (KeyDown("pageUpKey")) brightLevel = Mathf.Clamp(brightLevel + 1, 0, brightLumens.Length - 1);
-                    else brightLevel = Mathf.Clamp(brightLevel - 1, 0, brightLumens.Length - 1);
+                    brightLevel = Mathf.Clamp(brightLevel + (pgUp ? 1 : -1), 0, brightLumens.Length - 1);
                     ApplyBrightness();
                     status = "亮度 " + brightNames[brightLevel];
                 }
@@ -2085,7 +2087,7 @@ namespace GhostPush
             // v9.27：解除控制后"原地踏步"的修复。
             // 原因：我们每帧 DriveAnim 往 Animator 里写 speed/vel/move，解除后这些值还留着，
             // 动画一直在播走路，但 agent 已经不驱动位移 —— 看着就是原地踏步。
-            try { DriveAnim(0f, false); } catch (Exception) { }
+            try { DriveAnim(0f); } catch (Exception) { }
             try
             {
                 if (targetAnim != null && animFloatNames != null)
@@ -2108,6 +2110,11 @@ namespace GhostPush
 
             target = null;
             fastFireTarget = null;
+            // v0.18：清掉"残血造假"的恢复窗口。
+            // 否则若在 30ms 窗口内解除附身，Update 里的恢复分支会因为 fastFireTarget==null 而跳过，
+            // 那只怪的 enemyHP 会永久停在 1（死得比正常快）。
+            hpFakeRestoreAt = 0f;
+            hpFakeOrig = -1;
             gpSuppressTarget = null;
             aiChase = false;
             hasVirtual = false;
@@ -4367,7 +4374,7 @@ namespace GhostPush
             try
             {
                 string path = Application.dataPath + "/../BepInEx/GhostPush_state.txt";
-                string t = "v0.17beta t=" + F2(Time.time) + "\n";
+                string t = "v0.18beta t=" + F2(Time.time) + "\n";
 
                 if (!attached || target == null)
                 {
@@ -6131,7 +6138,7 @@ namespace GhostPush
 
 
                 // 给 Animator 喂速度，否则禁了 agent 之后模型是"滑行"的
-                DriveAnim(moving ? sp : 0f, moving);
+                DriveAnim(moving ? sp : 0f);
 
                 // 朝向：按 AI 自己选的目标补（不是按鼠标），见 ApplyAiFacing 的说明
                 ApplyAiFacing();
@@ -6647,7 +6654,7 @@ namespace GhostPush
                 EnsureSkin();
                 if (cjkSkin != null) GUI.skin = cjkSkin;
 
-                string line1 = "[GhostPush v0.17beta] " + (attached ? "已附身  " : "待机  ") + status
+                string line1 = "[GhostPush v0.18beta] " + (attached ? "已附身  " : "待机  ") + status
                                + (attached ? ("  ［" + moveProfileName + " " + speed.ToString("0.#") + "速"
                                               + (freeMode ? " 自由" : "")
                                               + (allowJump ? "" : " 禁跳")
