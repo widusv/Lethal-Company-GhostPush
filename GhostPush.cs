@@ -1862,6 +1862,9 @@ namespace GhostPush
         private void UnloadGhostPush()
         {
             try { Detach("卸载"); } catch (Exception) { }
+            // v0.22：卸载时把无敌也关掉。Harmony 的 KillPlayer/DamagePlayer 钩子不会随对象销毁而撤销，
+            // godBody 是静态字段，不清的话销毁之后无敌仍然生效。
+            try { if (godBody) ToggleGod(false); } catch (Exception) { }
             try { showPicker = false; ApplyCursorState(); } catch (Exception) { }
             try { RestoreClearView(); } catch (Exception) { }
             try { RestoreAudioListener(); } catch (Exception) { }
