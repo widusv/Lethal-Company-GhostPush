@@ -1,4 +1,4 @@
-// GhostPush.dll  v0.19beta  （清理版：删掉所有未被调用的方法/字段）
+// GhostPush.dll  v0.20beta  （清理版：删掉所有未被调用的方法/字段）
 // 版本规则：每次改动 +0.1（0.6 / 0.7 / …），到 1.0 时去掉 beta 后缀
 // 注入契约：命名空间 GhostPush / 类 Loader / 方法 Init
 //
@@ -925,7 +925,7 @@ namespace GhostPush
                 GameObject go = new GameObject("GhostPush_Host");
                 UnityEngine.Object.DontDestroyOnLoad(go);
                 go.AddComponent<GhostPushBehaviour>();
-                Debug.Log("[GhostPush] v0.19beta 已加载");
+                Debug.Log("[GhostPush] v0.20beta 已加载");
             }
             catch (Exception e) { Debug.LogError("[GhostPush] 初始化失败: " + e); }
         }
@@ -4378,7 +4378,7 @@ namespace GhostPush
             try
             {
                 string path = Application.dataPath + "/../BepInEx/GhostPush_state.txt";
-                string t = "v0.19beta t=" + F2(Time.time) + "\n";
+                string t = "v0.20beta t=" + F2(Time.time) + "\n";
 
                 if (!attached || target == null)
                 {
@@ -5875,8 +5875,9 @@ namespace GhostPush
             {
                 if (!attached || target == null) return;
 
-                // 选怪窗口打开时光标是解锁的，此时不许鼠标转视角（否则点按钮的时候镜头一直转）
-                if (!showPicker)
+                // 选怪窗口 / F1 面板打开时光标是解锁的，此时不许鼠标转视角（否则点按钮的时候镜头一直转）
+                // v0.20：原来只判断 showPicker，导致开着 F1 面板拖动鼠标镜头还在转
+                if (!showPicker && !showHack)
                 {
                     Vector2 md = MouseDelta();
                     yaw += md.x * 0.22f;
@@ -6098,7 +6099,7 @@ namespace GhostPush
                 faceYaw = Mathf.LerpAngle(faceYaw, yaw, 20f * Mathf.Min(Time.deltaTime, 0.05f));
 
                 // 左键：开 0.8 秒攻击窗口，让这只怪用它自己的 AI 去锁定最近的玩家并出手
-                if (MousePressed("leftButton") && !showPicker)
+                if (MousePressed("leftButton") && !showPicker && !showHack)
                 {
                     if (target is NutcrackerEnemyAI)
                     {
@@ -6658,7 +6659,7 @@ namespace GhostPush
                 EnsureSkin();
                 if (cjkSkin != null) GUI.skin = cjkSkin;
 
-                string line1 = "[GhostPush v0.19beta] " + (attached ? "已附身  " : "待机  ") + status
+                string line1 = "[GhostPush v0.20beta] " + (attached ? "已附身  " : "待机  ") + status
                                + (attached ? ("  ［" + moveProfileName + " " + speed.ToString("0.#") + "速"
                                               + (freeMode ? " 自由" : "")
                                               + (allowJump ? "" : " 禁跳")
