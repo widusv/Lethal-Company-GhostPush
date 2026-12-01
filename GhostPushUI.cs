@@ -30,17 +30,18 @@ namespace GhostPush
         private const string UiPositionX = "gp_uiX";
         private const string UiPositionY = "gp_uiY";
 
-        private static readonly Color UiBorder = new Color32(51, 65, 80, 255);
-        private static readonly Color UiBackground = new Color32(15, 21, 30, 255);
-        private static readonly Color UiSurface = new Color32(25, 35, 47, 255);
-        private static readonly Color UiDivider = new Color32(43, 56, 70, 255);
-        private static readonly Color UiControl = new Color32(37, 51, 66, 255);
-        private static readonly Color UiText = new Color32(234, 241, 247, 255);
-        private static readonly Color UiMuted = new Color32(180, 194, 208, 255);
-        private static readonly Color UiAccent = new Color32(127, 232, 200, 255);
-        private static readonly Color UiTrackOn = new Color32(31, 107, 92, 255);
-        private static readonly Color UiTrackOff = new Color32(35, 47, 59, 255);
-        private static readonly Color UiKnobOff = new Color32(107, 122, 136, 255);
+        private static readonly Color UiBorder = new Color32(40, 42, 53, 255);
+        private static readonly Color UiBackground = new Color32(15, 17, 22, 255);
+        private static readonly Color UiSurface = new Color32(23, 24, 33, 255);
+        private static readonly Color UiDivider = new Color32(32, 34, 44, 255);
+        private static readonly Color UiControl = new Color32(30, 32, 43, 255);
+        private static readonly Color UiText = new Color32(234, 236, 244, 255);
+        private static readonly Color UiMuted = new Color32(175, 178, 192, 255);
+        private static readonly Color UiAccent = new Color32(118, 151, 255, 255);
+        private static readonly Color UiTrackOn = new Color32(77, 119, 246, 255);
+        private static readonly Color UiTrackOff = new Color32(13, 16, 23, 255);
+        private static readonly Color UiKnobOn = new Color32(248, 250, 255, 255);
+        private static readonly Color UiKnobOff = new Color32(139, 148, 160, 255);
         private static readonly Color UiClose = new Color32(52, 38, 47, 255);
 
         private static readonly string[,] UiKeyBindings =
@@ -380,7 +381,7 @@ namespace GhostPush
                 float knobX = x + Mathf.Lerp(2f, 20f, t);
 
                 DrawUiTexture(new Rect(x, y, 40, 22), uiTrackTexture, Color.Lerp(UiTrackOff, UiTrackOn, t));
-                DrawUiTexture(new Rect(knobX, y + 2, 18, 18), uiKnobTexture, Color.Lerp(UiKnobOff, UiAccent, t));
+                DrawUiTexture(new Rect(knobX, y + 2, 18, 18), uiKnobTexture, Color.Lerp(UiKnobOff, UiKnobOn, t));
             }
 
             return GUI.Button(rect, GUIContent.none, GUIStyle.none);
