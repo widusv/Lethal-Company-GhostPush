@@ -1,0 +1,6 @@
+# build / temp
+build_errors.txt
+*.pdb
+*.log
+_probe/
+_analysis/

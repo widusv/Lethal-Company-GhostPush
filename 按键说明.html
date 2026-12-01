@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>GhostPush v7.45 按键说明书</title>
+<style>
+  :root{
+    --bg:#ffffff; --panel:#f6f7f9; --line:#e3e6ea;
+    --ink:#1a1d21; --dim:#5c6570; --accent:#0b6bcb; --warn:#b3541e; --ok:#1a7f45;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:32px 20px 64px;
+    background:var(--bg); color:var(--ink);
+    font:15px/1.75 "Segoe UI","Microsoft YaHei",-apple-system,sans-serif;
+  }
+  .wrap{max-width:900px;margin:0 auto}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:26px}
+  h2{font-size:17px;margin:34px 0 12px;padding-bottom:7px;border-bottom:2px solid var(--line)}
+  h3{font-size:14px;margin:20px 0 8px;color:var(--dim);font-weight:600}
+  table{width:100%;border-collapse:collapse;margin:10px 0 4px;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--panel);font-weight:600;font-size:13px;color:var(--dim)}
+  tr:hover td{background:#fafbfc}
+  kbd{
+    display:inline-block;min-width:26px;text-align:center;
+    padding:2px 7px;border:1px solid #cbd2d9;border-bottom-width:2px;border-radius:5px;
+    background:#fff;font:12px/1.5 Consolas,monospace;color:#24292f;white-space:nowrap;
+  }
+  code{background:var(--panel);padding:1px 5px;border-radius:4px;font:13px Consolas,monospace}
+  .note{
+    background:#fff8ee;border-left:3px solid var(--warn);
+    padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0;font-size:14px;
+  }
+  .tip{
+    background:#f0f7f3;border-left:3px solid var(--ok);
+    padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0;font-size:14px;
+  }
+  .badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:600;vertical-align:1px}
+  .b-def{background:#e8f1fb;color:#0b5aa0}
+  .b-on{background:#e6f4ec;color:#1a7f45}
+  .b-off{background:#f2f3f5;color:#6b7280}
+  .b-care{background:#fdeee4;color:#b3541e}
+  ul{margin:8px 0 8px 18px;padding:0}
+  li{margin:3px 0}
+  .hud{
+    background:#12161a;color:#c8d3dd;font:12.5px/1.9 Consolas,monospace;
+    padding:12px 14px;border-radius:8px;overflow-x:auto;white-space:pre;
+  }
+  .hud b{color:#7fd18f;font-weight:600}
+  footer{margin-top:44px;padding-top:14px;border-top:1px solid var(--line);color:var(--dim);font-size:12px}
+  @media print{body{padding:0} h2{page-break-after:avoid} table{page-break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>GhostPush 按键说明书</h1>
+<div class="sub">版本 v0.8beta · 注入后左上角显示状态行，所有按键都是<b>按下触发一次</b>（长按项会单独标注）</div>
+
+<h2>一、先看这张总表</h2>
+<table>
+  <tr><th style="width:90px">按键</th><th style="width:130px">作用</th><th>说明</th></tr>
+  <tr><td><kbd>F1</kbd></td><td>作弊面板</td><td>无敌 / 隐形 / 对怪隐身 / 假卡 / 刷屏 / 刷怪 / 传送；面板可滚动</td></tr>
+  <tr><td><kbd>F2</kbd></td><td>键位表</td><td>展开/收起底部那行按键提示，默认收起</td></tr>
+  <tr><td><kbd>F5</kbd></td><td>附身 / 退出</td><td>附身离你最近的怪；再按一次解除控制</td></tr>
+  <tr><td><kbd>F4</kbd></td><td>换一只</td><td>附身中有效，切到下一只怪（旧的会被放回 NavMesh）</td></tr>
+  <tr><td><kbd>F3</kbd></td><td>选怪窗口</td><td>列出附近所有怪，鼠标点选</td></tr>
+  <tr><td><kbd>F6</kbd></td><td>本体跟随</td><td>开：你的身体被拖着一起走；关：身体钉在原地（默认关）</td></tr>
+  <tr><td><kbd>F7</kbd></td><td>视距</td><td>3 / 6 / 9 / 12 / 16 米，默认 6</td></tr>
+  <tr><td><kbd>F8</kbd></td><td>怪：地面 / 自由飞</td><td>附身后有效，自由模式可以飞、可以穿墙</td></tr>
+  <tr><td><kbd>F9</kbd></td><td>隐形</td><td>对怪 + 对玩家都隐身（上报假坐标）；再按一次关闭</td></tr>
+  <tr><td><kbd>F11</kbd></td><td>胡桃夹子狂暴</td><td>受控胡桃夹子强制走“残血快瞄”分支（瞄准 0.5s）；默认开，F11 切换</td></tr>
+  <tr><td><kbd>F10</kbd></td><td>网络 + 枪械诊断</td><td>日志每秒打一次所有带枪怪；HUD 显示受控怪那一行</td></tr>
+  <tr><td><kbd>F12</kbd></td><td>冻结位置写入</td><td>暂停把坐标写进怪身上，用来观察</td></tr>
+  <tr><td><kbd>7</kbd></td><td>全抢所有权</td><td>对附近所有怪依次申请所有权，2 秒后回报“N/M 只归我”</td></tr>
+  <tr><td><kbd>6</kbd></td><td>抢所有权</td><td>立刻向服务器申请这只怪的所有权，0.8 秒后回报结果</td></tr>
+  <tr><td><kbd>3</kbd></td><td>移速档位</td><td>4 / 5.5 / 7 / 9 / 12 m/s，默认 7</td></tr>
+  <tr><td><kbd>4</kbd></td><td>脱困</td><td>掉进虚空、卡在地板下时按一下，拉回最后一个安全点</td></tr>
+  <tr><td><kbd>5</kbd></td><td>低暴露模式</td><td>默认关。开：锁本体跟随 + 不抢权</td></tr>
+  <tr><td><kbd>END</kbd></td><td>卸载</td><td>退出 GhostPush，所有改动还原（不再连带卸载 LethalMenu）</td></tr>
+</table>
+
+<h2>二、附身与目标</h2>
+
+<h3>F5 · 附身 / 退出</h3>
+<ul>
+  <li>没附身时：找<b>离你最近、活着</b>的怪，接管它的身体和视角。</li>
+  <li>附身中：解除控制。<b>不是简单放开</b>——会先把怪放回 NavMesh（吸到最近的可站立点）再唤醒它的 AI，所以不会出现“解除后定在原地不动”。</li>
+</ul>
+
+<h3>F4 · 换一只</h3>
+<p>附身中有效。旧的怪同样会被放回 NavMesh 再松开，不会留下一个傻站着的。</p>
+
+<h3>F3 · 选怪窗口</h3>
+<p>把附近的怪列成一张表（名字、距离、血量状态），鼠标点就行。列表打开时鼠标会解锁、视角停止跟随鼠标——这是故意的，不然你点按钮时镜头会一直转。</p>
+
+<div class="tip">
+<b>控制范围</b>：候选怪默认取你本体 <b>120 米</b>内。所以“人在飞船、怪在设施深处”这种情况是能选到的。
+</div>
+
+<h2>三、视角</h2>
+
+<table>
+  <tr><th style="width:110px">操作</th><th>效果</th></tr>
+  <tr><td>鼠标移动</td><td>转视角；<b>怪物朝向交给 AI</b>（它自己盯着目标，不再跟鼠标）（WASD 只负责平移，按 S 是倒退走）</td></tr>
+  <tr><td><kbd>F7</kbd></td><td>视距 3 / 6 / 9 / 12 / 16 米</td></tr>
+</table>
+
+<h3>相机行为</h3>
+<ul>
+  <li>相机撞到<b>地形建筑</b>会被顶近；撞到<b>怪物</b>不会（怪不算障碍）。</li>
+  <li>相机 2.4 米内的其它怪会临时不绘制，防止糊住画面。</li>
+  <li>旧版本的“相机被挤到脸上自动切第一人称”已经<b>彻底删除</b>，不会再自己跳。</li>
+  <li>相机贴墙时会停在离墙 0.35 米处，不会穿进去。</li>
+</ul>
+
+<h2>四、画面与模型</h2>
+
+<h3>去雾去黑（常开，已无按键）</h3>
+<p>关掉的是 HDRP 的 <code>LocalVolumetricFog</code> 和全局 <code>Volume</code> 里的雾，不是 <code>RenderSettings.fog</code>。游戏每帧会按天气/室内外重写，所以是<b>持续压制</b>的，不是一次性关掉。</p>
+
+<h3>PgUp / PgDn · 亮度</h3>
+<p>四档：关 / 低 / 中 / 高，默认<b>低</b>（1800 流明）。之前的“中”（12000 流明）在 HDRP 下会过曝发白，已经整体下压。</p>
+
+
+<h3>面罩（自动）</h3>
+<p>附身时自动调用 LethalMenu 的 <code>Hack.NoVisor</code>（就是菜单里的「无头盔」），把那层糊在镜头前的护目镜关掉。<b>退出附身会还原成你原本的设置</b>——你自己开着的话它不会被关。</p>
+
+<h2>五、移动</h2>
+
+<table>
+  <tr><th style="width:110px">操作</th><th>效果</th></tr>
+  <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>相对视角方向平移；<kbd>A</kbd><kbd>D</kbd> 是横移，<kbd>S</kbd> 是倒退</td></tr>
+  <tr><td><kbd>Space</kbd></td><td>跳（地面模式）／上升（自由模式）</td></tr>
+  <tr><td><kbd>Shift</kbd></td><td>加速 ×2.2（按住）</td></tr>
+  <tr><td><kbd>Ctrl</kbd></td><td>慢走 ×0.45（按住）／下降（自由模式）</td></tr>
+  <tr><td><kbd>F8</kbd></td><td>怪：地面模式 ↔ 自由模式（飞行 + 穿墙）</td></tr>
+  <tr><td><kbd>3</kbd></td><td>移速 4 / 5.5 / 7 / 9 / 12，默认 7</td></tr>
+  <tr><td><kbd>左键</kbd></td><td>胡桃夹子：直接开一枪（走游戏自己的冷却/扣弹/装弹）；其它怪：放行 AI 0.8 秒</td></tr>
+  <tr><td><kbd>4</kbd></td><td>脱困：拉回最后一个落稳的位置</td></tr>
+</table>
+
+<h3>自动保护</h3>
+<ul>
+  <li><b>虚空保护</b>：连续下坠 3.5 秒、或掉深 80 米，自动拉回最后一个安全点，状态行提示“掉进虚空，已拉回安全点”。</li>
+  <li><b>卡脚自救</b>：按着方向键但 0.35 秒内几乎没位移，自动抬 0.35 米再试（最多跨个坎）。</li>
+  <li><b>单帧位移上限</b>：卡帧时（dt &gt; 0.08 秒）按 0.08 算，不会一步穿过地板。</li>
+</ul>
+
+<div class="note">
+<b>卡住了怎么办</b>：按 <kbd>F8</kbd> 打开怪的自由模式（可穿墙），飞过去后按 <kbd>F8</kbd> 关掉；本体被卡则用 <kbd>4</kbd> 脱困。
+</div>
+
+<h2>六、联机（只对客机有意义）</h2>
+
+<p>Lethal Company 的敌人是<b>所有者客户端权威</b>：只有 <code>owner == 你</code> 时，你写的坐标才会被广播给所有人。所以能不能“带出去”取决于这只怪归谁。</p>
+
+<table>
+  <tr><th style="width:110px">按键</th><th>作用</th></tr>
+  <tr><td><kbd>6</kbd></td><td>手动抢权：立刻向服务器申请这只怪的所有权（平时也会自动保权）</td></tr>
+  <tr><td><kbd>6</kbd></td><td>立刻抢一次所有权，0.8 秒后状态行回报“成功 / 没生效”</td></tr>
+</table>
+
+<h3>状态行怎么读</h3>
+<div class="hud">所有权 <b>✅</b> owner=7(我=7)        ← 是你的，移动 / 踹人 / 转身都同步
+所有权 <b>❌ 按8抢</b> owner=0(我=7)  ← 归别人，你改动只在本机
+所有权 ❌ owner=0(我=7) 低暴露不抢   ← 低暴露模式下不会去抢</div>
+
+<div class="note">
+<b>抢不到怎么办</b>：服务器不放权时按 <kbd>6</kbd> 也没用。直接 <kbd>F4</kbd> 换一只——所有权是服务器轮转分配的，多换几只总能碰到一只本来就归你的。
+</div>
+
+<h3>房主</h3>
+<p>自己是房主时不需要所有权这套，位置天然是权威的，状态行会显示 <code>房主·服务器权威</code>。</p>
+
+<h2>七、隐蔽</h2>
+
+<h3>9 · 低暴露模式（默认关）</h3>
+<p>打开后锁三件事：</p>
+<ul>
+  <li><b>本体不跟随</b>（<kbd>F6</kbd> 会被拦截并提示）——玩家瞬移是房主端唯一能直接看到的异常</li>
+  <li><b>不主动抢所有权</b>——避免 <code>ChangeEnemyOwnerServerRpc</code> 的调用方异常</li>
+  <li><b>非所有者不发朝向 RPC</b>——服务器会记录“调用者 ≠ 该怪所有者”</li>
+</ul>
+<p>飞行、穿墙、移速、加速<b>不受限制</b>（实测这些房主端不管）。</p>
+
+<h3>` · 本体隐身（默认关）</h3>
+<p>原理是给 <code>PlayerIsTargetable</code> / <code>CheckLineOfSightForPlayer</code> 打后置钩子，让所有怪认定“看不见你”。</p>
+<div class="note">
+<b>副作用</b>：怪的“看见”和“有合法目标”是两条路。隐身之后部分 AI（胡桃夹子最明显）会出现<b>只开火不装弹</b>——看起来像无限子弹。所以默认关，需要时再按。
+</div>
+
+<h2>八、其它</h2>
+
+<h3>F12 · 冻结位置写入</h3>
+<p>暂停把虚拟坐标写进怪身上。用来对比“我算的位置”和“怪实际的位置”，或者临时定住一只怪。</p>
+
+<h3>F10 · 网络诊断</h3>
+<p>每 0.5 秒往 BepInEx 日志打一行：房主 / 所有者 / 同步状态 / 虚拟坐标 / 实际坐标 / 偏差。排查“看起来在动但队友没反应”时用。</p>
+
+<h3>END · 卸载</h3>
+<p>退出并还原所有改动。如果卡在某个状态（比如模型隐藏了），先试它。</p>
+
+<h2>九、常见组合</h2>
+
+<table>
+  <tr><th style="width:190px">想干什么</th><th>按键顺序</th></tr>
+  <tr><td>正常玩、全功能</td><td><kbd>F5</kbd> 附身即可，其它都不用按</td></tr>
+  <tr><td>在别人房间带怪出去</td><td><kbd>F5</kbd> 附身 → <kbd>6</kbd> 抢权 → 看 <code>✅</code>；不 ✅ 就 <kbd>F4</kbd> 换一只</td></tr>
+  <tr><td>太亮了 / 看不到路</td><td><kbd>PgDn</kbd> 降亮度（去雾是常开的，不用管）</td></tr>
+  <tr><td>镜头老被自己挡住</td><td><kbd>F7</kbd> 把视距拉远（枪已经默认不画，模型贴到 1.2 米会自动隐藏）</td></tr>
+  <tr><td>卡住走不动</td><td><kbd>F8</kbd> 开怪的自由飞穿过去 → 再按 <kbd>F8</kbd> 关掉；掉虚空按 <kbd>4</kbd> 脱困</td></tr>
+  <tr><td>想飞起来看地图</td><td><kbd>F8</kbd>（怪的自由模式，<kbd>Space</kbd> 升、<kbd>Ctrl</kbd> 降）</td></tr>
+  <tr><td>解除了怪却不动</td><td>不应该发生；万一出现，<kbd>F5</kbd> 重新附身再解除一次</td></tr>
+</table>
+
+<footer>
+GhostPush v7.45 · 键位如有改动以左上角状态行为准 · 文档路径：D:\zmgs无敌sm\GhostPush\按键说明.html
+</footer>
+
+</div>
+</body>
+</html>
